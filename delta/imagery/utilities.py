@@ -24,6 +24,17 @@ import shutil
 import zipfile
 import tarfile
 
+def _check_tar_members(tar, folder):
+    """
+    Raise an error if a member of the tar file is not a plain file or folder,
+    or would be written outside of the given folder.
+    """
+    root = os.path.realpath(folder)
+    for member in tar.getmembers():
+        path = os.path.realpath(os.path.join(root, member.name))
+        if not (member.isfile() or member.isdir()) or os.path.commonpath([root, path]) != root:
+            raise ValueError('Unsafe entry in tar file: ' + member.name)
+
 def unpack_to_folder(compressed_path, unpack_folder):
     """
     Unpack a file into the given folder.
@@ -45,9 +56,10 @@ def unpack_to_folder(compressed_path, unpack_folder):
                 zf.extractall(tmpdir)
         else: # Assume a tar file
             with tarfile.TarFile(compressed_path, 'r') as tf:
+                _check_tar_members(tf, tmpdir)
                 tf.extractall(tmpdir)
     except Exception as e:
-        shutil.rmtree(tmpdir) # Clear any partially unpacked results
+        shutil.rmtree(tmpdir, ignore_errors=True) # Clear any partially unpacked results
         raise RuntimeError('Caught exception unpacking compressed file: ' + compressed_path
                            + '\n' + str(e)) from e
     os.rename(tmpdir, unpack_folder) # Clean up
